@@ -1,7 +1,8 @@
 name: Release
 on:
   push:
-    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+    branches: [main]
+    tags: ['v*']
 permissions:
   contents: write
 jobs:
@@ -22,6 +23,7 @@ jobs:
           ./pack.ps1
           ./install.ps1 -Source . -Destination "$env:RUNNER_TEMP/tuner"
       - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

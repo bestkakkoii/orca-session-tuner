@@ -1,29 +1,71 @@
 # Orca Session Tuner
 
-Change the model or reasoning effort of a running Orca chat from inside that chat. Keep the conversation and session ID. The new choice applies on the next turn.
+![Windows](https://img.shields.io/badge/Windows-local%20chat-0078D4)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+![Orca](https://img.shields.io/badge/Orca-tested%20on%201.4.324-087F8C)
+[![License](https://img.shields.io/badge/license-MIT-725AC1)](LICENSE)
 
-Unofficial and unaffiliated with Orca or its maker. This tool uses internal RPC methods that may change. It targets only the calling session and provides no way around Orca authorization. Use it only with the original, trusted environment Orca supplies. Environment checks are not a security boundary.
+**Give a difficult problem more reasoning effort without starting a new chat.** Switch models, keep the conversation, then return to your usual settings when the hard part is over.
 
-## Quick start
+```mermaid
+flowchart LR
+    A[See available choices] --> B[Preview a pair]
+    B --> C[Save in this chat]
+    C --> D[Verify on the next turn]
+```
 
-You need a local structured Orca chat on Windows and Python 3.11 or later. Download and extract the release source, or clone this repository. No dependencies to install. For skill discovery, place the folder named `orca-session-tuner` in your provider's skill directory.
+## Ask your agent
 
-Ask the agent in that chat to run these commands from the extracted folder.
+Install the folder as `orca-session-tuner` in your provider's skills directory before starting a local structured Orca chat. Try one of these requests.
+
+> Which models can you use in this chat, and what effort levels does each support?
+
+> Raise your reasoning effort one level for this problem. Remember the original setting.
+
+> Restore the model and effort you saved earlier.
+
+## Try it without installing a skill
+
+Download the release source from the Tags page or clone the repository. You need Windows, Python 3.11 or newer and a running local structured Orca chat. No package installation required. Have the agent run these commands from the extracted folder inside that chat.
+
+**1 · See the choices**
 
 ```powershell
 python -B tuner.py show
-python -B tuner.py set --effort medium --dry-run
-python -B tuner.py set --effort medium
 ```
 
-First check that the current model lists `medium`. To switch models too, add `--model` followed by an ID from the list to both set commands. Save the original pair so you can set it again later. Each omitted option keeps its previous value.
+Save the session ID and the original pair in `before`. Each key under `models` is a model ID. Its list gives the effort levels that model accepts.
 
-Compare the preview with the saved result. Model and effort are written separately. If a write fails, stop and inspect the saved options with `show` if permitted. Never retry a refusal. Start another turn to use the new settings. Launch defaults stay unchanged.
+**2 · Preview the change**
 
-## Compatibility
+```powershell
+python -B tuner.py set --effort medium --dry-run
+```
 
-Tested on Windows with Orca 1.4.324 and a local structured Codex worker. The live test changed both settings and checked the next admitted turn in the same session. We checked the installed version against [upstream v1.4.324](https://github.com/stablyai/orca/tree/v1.4.324) at `d785a30f` and inspected its session options reader. Other releases, Claude and other providers, interactive terminal sessions, paired servers and remote sessions are untested.
+Check that the current model lists `medium`. To switch models too, add `--model` followed by a listed ID to both commands. Omitted options keep their saved values.
 
-Run `python -B -m unittest -v` for offline tests. See [the agent reference](README_AI.md) for installation modes, verification and errors.
+**3 · Save and verify**
 
-[MIT license](LICENSE) · [Release notes](CHANGELOG.md)
+```powershell
+python -B tuner.py set --effort medium
+python -B tuner.py show
+```
+
+Compare `after` with the preview. The next turn uses the saved choice. Ask the agent to check again on that turn. For dispatched workers, a coordinator can [verify the running model or interrupt a busy turn](README_AI.md#verify-execution).
+
+| What changes | What stays the same |
+| --- | --- |
+| This chat's saved model or effort | Session ID and conversation |
+| Settings for the next turn | Launch defaults and other workers |
+
+## Limits and recovery
+
+Model and effort are separate writes. If a change fails, stop and inspect the saved pair with `show` if authorized. To restore the original settings, preview and set the original pair again. Never retry a permission refusal.
+
+This unofficial tool is unaffiliated with Orca or its maker. Internal RPC methods may change. It targets only the calling session and provides no way around Orca authorization. Keep Orca's injected environment intact. Environment checks alone cannot enforce authorization.
+
+Tested on Windows with local structured Codex workers on Orca 1.4.324. We checked the installed version against [upstream v1.4.324](https://github.com/stablyai/orca/tree/v1.4.324) at `d785a30f` and inspected its session options reader. Other versions, Claude and other providers, terminal sessions, paired servers and remote sessions remain untested.
+
+Run `python -B -m unittest -v` for offline tests.
+
+[Agent reference](README_AI.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

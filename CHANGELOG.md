@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Validate the Windows build and installation on main. Only version tags publish release assets.
+
 ## 0.2.0
 
 - Replace the Windows Python CLI with PowerShell 5.1 and 7 scripts. Use single-dash parameters such as -Effort and -DryRun.

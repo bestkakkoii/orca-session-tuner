@@ -1,0 +1,33 @@
+name: Release
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.event.repository.private == false
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Windows PowerShell
+        shell: powershell
+        run: ./test.ps1
+      - name: Test and package
+        shell: pwsh
+        run: |
+          ./test.ps1
+          ./pack.ps1
+          ./install.ps1 -Source . -Destination "$env:RUNNER_TEMP/tuner"
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+$') { throw 'invalid tag' }
+          gh release view $env:GITHUB_REF_NAME --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title $env:GITHUB_REF_NAME --notes-file CHANGELOG.md orca-session-tuner.zip orca-session-tuner.zip.sha256 install.ps1
+          if ($LASTEXITCODE) { throw 'release failed' }

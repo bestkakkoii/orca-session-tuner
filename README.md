@@ -1,71 +1,71 @@
 # Orca Session Tuner
 
 ![Windows](https://img.shields.io/badge/Windows-local%20chat-0078D4)
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-5391FE)
 ![Orca](https://img.shields.io/badge/Orca-tested%20on%201.4.324-087F8C)
 [![License](https://img.shields.io/badge/license-MIT-725AC1)](LICENSE)
 
-**Give a difficult problem more reasoning effort without starting a new chat.** Switch models, keep the conversation, then return to your usual settings when the hard part is over.
+**Give a difficult task more reasoning effort, then return to your usual settings.** Switch models inside a running Orca chat without losing the conversation. A coordinator can also ask a direct worker to tune itself for one task.
+
+> “Which models can you use in this chat? Show me the reasoning levels for each.”
+
+> “Raise your reasoning effort one step for this task and restore it when you finish.”
+
+## Install on Windows
+
+Open **Releases → Latest** in this repository. Download `install.ps1`, `orca-session-tuner.zip` and `orca-session-tuner.zip.sha256` from the same release into one folder. Review the installer and run it there in PowerShell. Replace the destination with a **new** folder in your agent's skill directory.
+
+```powershell
+.\install.ps1 -Source . -Destination 'YOUR_SKILLS_FOLDER\orca-session-tuner'
+```
+
+Look for **SHA256 verified** and **Installed**. The installer checks the ZIP before writing the skill and scripts together. Use a trusted release source. The checksum protects against corruption. Windows PowerShell 5.1 is enough. The launcher uses PowerShell 7 when available.
+
+Start a local structured Orca chat with the skill available. You can also run the commands below from an installed folder inside a chat.
+
+## Preview a change
+
+```powershell
+.\tuner.ps1 show
+.\tuner.ps1 set -Effort medium -DryRun
+.\tuner.ps1 set -Effort medium
+```
+
+Save the original pair in `before`. Each key in `models` lists a model's supported effort levels. Choose a listed value. Add `-Model MODEL_ID` to both set commands to switch models too. Omitted options keep their current values.
+
+## Decide how long it lasts
+
+| Choice | At task completion |
+| --- | --- |
+| Plain `set` | Keeps the choice until changed again. No tracking. |
+| `-Mode done` | The worker's `finish` command restores the original pair and notifies the coordinator. |
+| `-Mode keep` | The worker's `finish` command leaves the new pair in place and notifies the coordinator. |
 
 ```mermaid
 flowchart LR
-    A[See available choices] --> B[Preview a pair]
-    B --> C[Save in this chat]
-    C --> D[Verify on the next turn]
+    A[Coordinator requests change] --> B[Worker previews and saves]
+    B --> C[Next turn runs task]
+    C --> D{Worker runs finish}
+    D -->|done| E[Restore]
+    D -->|keep| F[Keep]
+    E --> G[Notify and verify]
+    F --> G
 ```
 
-## Ask your agent
+For example, a coordinator can run `.\tuner.ps1 request -Worker DISPATCH -Effort medium -Mode done`. The worker checks the request and changes its own settings. **Run `.\tuner.ps1 finish` before sending worker_done.** A forced stop or crash before this signal can leave temporary settings in place. No background service runs.
 
-Install the folder as `orca-session-tuner` in your provider's skills directory before starting a local structured Orca chat. Try one of these requests.
-
-> Which models can you use in this chat, and what effort levels does each support?
-
-> Raise your reasoning effort one level for this problem. Remember the original setting.
-
-> Restore the model and effort you saved earlier.
-
-## Try it without installing a skill
-
-Download the release source from the Tags page or clone the repository. You need Windows, Python 3.11 or newer and a running local structured Orca chat. No package installation required. Have the agent run these commands from the extracted folder inside that chat.
-
-**1 · See the choices**
-
-```powershell
-python -B tuner.py show
-```
-
-Save the session ID and the original pair in `before`. Each key under `models` is a model ID. Its list gives the effort levels that model accepts.
-
-**2 · Preview the change**
-
-```powershell
-python -B tuner.py set --effort medium --dry-run
-```
-
-Check that the current model lists `medium`. To switch models too, add `--model` followed by a listed ID to both commands. Omitted options keep their saved values.
-
-**3 · Save and verify**
-
-```powershell
-python -B tuner.py set --effort medium
-python -B tuner.py show
-```
-
-Compare `after` with the preview. The next turn uses the saved choice. Ask the agent to check again on that turn. For dispatched workers, a coordinator can [verify the running model or interrupt a busy turn](README_AI.md#verify-execution).
-
-| What changes | What stays the same |
-| --- | --- |
-| This chat's saved model or effort | Session ID and conversation |
-| Settings for the next turn | Launch defaults and other workers |
+Changes take effect on the next turn. Compare the new session ID and saved pair, then have the coordinator [verify the admitted runtime](README_AI.md#verify-execution).
 
 ## Limits and recovery
 
-Model and effort are separate writes. If a change fails, stop and inspect the saved pair with `show` if authorized. To restore the original settings, preview and set the original pair again. Never retry a permission refusal.
+Model and effort are separate writes. If a change fails, stop and inspect the saved pair with `show` if authorized. Preview and set the original pair to restore it. Never retry a permission refusal.
 
-This unofficial tool is unaffiliated with Orca or its maker. Internal RPC methods may change. It targets only the calling session and provides no way around Orca authorization. Keep Orca's injected environment intact. Environment checks alone cannot enforce authorization.
+Unofficial and unaffiliated with Orca or its maker. Internal RPC methods may change. Writes target only the calling chat. Requests require proof of an active direct local worker and Orca permission to deliver mail. Keep the injected environment intact. The tool provides no way around Orca authorization.
 
-Tested on Windows with local structured Codex workers on Orca 1.4.324. We checked the installed version against [upstream v1.4.324](https://github.com/stablyai/orca/tree/v1.4.324) at `d785a30f` and inspected its session options reader. Other versions, Claude and other providers, terminal sessions, paired servers and remote sessions remain untested.
+Tested with local structured Codex workers on Windows, Orca 1.4.324. The session options reader was checked against [upstream v1.4.324](https://github.com/stablyai/orca/tree/v1.4.324) at `d785a30f`. Other versions, Claude and other providers, terminal sessions, paired servers and remote sessions are untested.
 
-Run `python -B -m unittest -v` for offline tests.
+## Development
+
+Run `.\test.ps1` in each shell for offline tests. Run `.\pack.ps1` in a clean checkout to build the installation ZIP and checksum. Pushing a new version tag such as `v1.2.3` runs the public repository's release workflow on a standard Windows runner. It tests both shells, checks installation and publishes the assets with the built-in GitHub token.
 
 [Agent reference](README_AI.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

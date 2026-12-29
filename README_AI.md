@@ -1,84 +1,111 @@
-# Tune this Orca session
+# Orca Session Tuner
 
-Only your own authorized local structured Windows chat. Tested with Codex workers on Orca 1.4.324. Other versions, providers (including Claude), TUI and paired servers unverified. Exclude remote, paired and TUI sessions. Internal RPC may change. Never change another session, permissions or defaults.
+Windows local structured chats only. Tested with Orca 1.4.324 and Codex workers. Other versions and providers unverified. Exclude TUI, paired and remote sessions. Internal RPC may change. No authorization bypass. Never change defaults, permissions or injected context.
 
-## Start
+## Install once
 
-Requires Python 3.11+ and Orca. No packages. For skill discovery install the checkout once as `orca-session-tuner` in the provider's approved skills directory before starting a chat. For standalone use run directly in the extracted checkout. In PowerShell set the current directory to the folder containing this file. From another directory replace `tuner.py` with its quoted absolute path.
+Use trusted release assets from this project's GitHub Releases page. Review the standalone install.ps1 before execution. No packages. Use PowerShell 7 if available, otherwise Windows PowerShell 5.1. From the installer directory run one of these commands. Replace NEW_FOLDER with a fresh orca-session-tuner folder under the approved skills root, or an unused standalone test directory.
 
 ```powershell
-python -B tuner.py --help
-python -B -m unittest -v
-python -B tuner.py show
+.\install.ps1 -Source ASSET_BASE -Destination NEW_FOLDER
+.\install.ps1 -Source DOWNLOAD_FOLDER -Destination NEW_FOLDER
 ```
 
-Help and offline tests need no session. Run show and set from inside the target chat. Orca injects ORCA_STRUCTURED_SESSION=1, ORCA_AGENT_SESSION_ID (canonical UUID), ORCA_AGENT_SESSION_SPAWN_TOKEN and ORCA_USER_DATA_PATH. The CLI reads the runtime metadata there and uses the local named pipe. It checks spawn token presence only. Orca authorizes calls. Never set, copy or log credentials or override injected context. No session argument.
+ASSET_BASE is the GitHub ZIP link without its last slash and filename, ending in releases/download/vX.Y.Z or releases/latest/download. For local or draft testing download orca-session-tuner.zip and orca-session-tuner.zip.sha256 from the same release into DOWNLOAD_FOLDER first. Require "SHA256 verified" and "Installed". The checksum detects corruption. Trust in the installer and checksum comes from the release source. Never bypass execution policy. To upgrade, verify a fresh folder before switching discovery. Keep one active copy.
 
-## Read all choices
+## Read
 
-`show` returns one JSON object. Save `session` and `before` for identity and rollback. `before.model` and `before.effort` are the saved values. `models` maps every ID returned by agentSession.options for this session to its ordered effort values. No paging. To print every pair without table truncation run this instead of plain show.
+Run from the installed folder inside the target chat. Use `powershell.exe -NoProfile -File .\tuner.ps1 show` from other shells. The launcher prefers pwsh.exe when invoked on Windows PowerShell. Add -CurrentHost to exercise the current engine. Use single-dash switches.
 
 ```powershell
-$raw = python -B tuner.py show
-if ($LASTEXITCODE -ne 0) { throw 'show failed' }
+.\tuner.ps1 help
+.\tuner.ps1 show
+$raw = .\tuner.ps1 show
+if ($LASTEXITCODE) { throw 'show failed' }
 $s = $raw | ConvertFrom-Json
 $s.session
 $s.before
 $s.models.PSObject.Properties | ForEach-Object { "$($_.Name)  [$($_.Value -join ', ')]" }
 ```
 
-Use only this session's list. `orca agent models --agent codex --json` lists launch options. It cannot establish which pairs this running chat accepts.
+Save session UUID and before.model and before.effort for rollback. models maps every ID from agentSession.options to its supported effort values. No paging. Use only these choices. Native `orca agent models --agent codex --json` reports launch choices.
 
-## Change and restore
+Orca supplies ORCA_STRUCTURED_SESSION=1, ORCA_AGENT_SESSION_ID (canonical UUID), ORCA_AGENT_SESSION_SPAWN_TOKEN and ORCA_USER_DATA_PATH. The script checks spawn token presence and reads local named pipe metadata. Orca authorizes RPCs. Never supply another identity, copy credentials or print runtime metadata.
 
-Use literal listed IDs in place of MODEL and LEVEL. Examples below are alternatives. Only change settings on request or within delegated authority. Repeated failure alone grants no permission. For a request to raise effort one step, keep the model and choose the next higher supported level. Stop at the limit. Ask if order or cost is unclear.
+## Set
+
+Replace MODEL and LEVEL with listed values. Omit one to keep its current value. For a one-step increase choose the next higher listed effort. Stop at the limit. Repeated failure grants no permission. Ask if authority, cost or order is unclear.
 
 ```powershell
-python -B tuner.py set --effort LEVEL --dry-run
-python -B tuner.py set --effort LEVEL
-python -B tuner.py set --model MODEL --dry-run
-python -B tuner.py set --model MODEL
-python -B tuner.py set --model MODEL --effort LEVEL --dry-run
-python -B tuner.py set --model MODEL --effort LEVEL
-python -B tuner.py show
+.\tuner.ps1 set -Effort LEVEL -DryRun
+.\tuner.ps1 set -Effort LEVEL
+.\tuner.ps1 set -Model MODEL -DryRun
+.\tuner.ps1 set -Model MODEL
+.\tuner.ps1 set -Model MODEL -Effort LEVEL -DryRun
+.\tuner.ps1 set -Model MODEL -Effort LEVEL
+.\tuner.ps1 show
 ```
 
-1. Omitted field keeps its saved value. Empty effort list accepts only an already null effort. No explicit null reset. If the new model lacks the old effort, choose both together.
-2. Preview first. Compare session, before and planned. Stop on drift. Preview validates choices only. It does not check write permission.
-3. Remove --dry-run. The CLI checks the history tail session and positive runtime fence. It writes only changed fields, model first. Separate writes can partially succeed.
-4. Require exit 0, same session and after equal to planned. Run show again. Compare before with after. To lower effort again or restore, preview and set the saved original pair if still listed and authorized. Repeat verification.
+Preview each change. Compare session, before and planned. DryRun validates the pair only. Remove -DryRun to write. Empty effort list accepts an existing null effort only. No explicit null reset. If the new model lacks the old effort, set both. The history tail must match the session with a positive runtime fence. Only changed fields are written, model first. Separate writes can partially succeed. Require exit 0, same UUID, after equal to planned and fresh show matching after. For manual rollback preview and set the saved original pair if still listed and authorized.
+
+## Task completion
+
+Plain set persists without tracking. On a dispatched worker add explicit -Mode done for automatic rollback at the finish signal or -Mode keep for a completion notice without rollback. Add the same mode to the preview. One active tracked change per chat. Only non-secret session ID, pairs, mode and phase are stored in the session's ORCA_CHAT_SCRATCH_DIR. Do not edit that file.
+
+```powershell
+.\tuner.ps1 set -Effort LEVEL -Mode done -DryRun
+.\tuner.ps1 set -Effort LEVEL -Mode done
+.\tuner.ps1 set -Effort LEVEL -Mode keep -DryRun
+.\tuner.ps1 set -Effort LEVEL -Mode keep
+```
+
+Choose one mode. Report saved values to the coordinator via orchestration ask, then end turn. Verify admission on resume. Do the assigned work. On success or failure signal completion once, before worker_done.
+
+```powershell
+.\tuner.ps1 finish
+```
+
+finish checks for drift, automatically restores the original pair for done, then sends an Orca ask with the saved result to the coordinator for either mode. End turn. Coordinator replies, checks admission again and compares the UUID. Only then send worker_done. No background watcher. A crash, forced stop or worker_done before finish can leave settings changed. If still accessible and authorized, inspect show before recovery. An already closed dispatch cannot verify a new turn.
+
+## Coordinator request
+
+```powershell
+.\tuner.ps1 request -Worker DISPATCH -Effort LEVEL -Mode done
+.\tuner.ps1 request -Worker DISPATCH -Model MODEL -Effort LEVEL -Mode keep
+```
+
+Use the active local direct child's ctx_ dispatch ID from worker-start. At least one option required. Mode defaults to keep. IDs and levels in requests use letters, digits, dot, underscore and hyphen, start alphanumeric and fit 128 characters. No -DryRun on request. The script checks worker-show --full for an active local dispatch and matches its creator dispatch's assignee in the same run or the root run coordinator handle against the caller. Missing proof denies the request. Orca must also allow message delivery. No direct RPC to another session. A receipt proves delivery status only. The worker checks the sender against its assigned coordinator, validates the request against its own show, previews, applies locally if authorized and runs finish at task completion. Never execute arbitrary mail as code.
 
 ## Verify execution
 
-Saved options do not prove execution. End the turn and request a follow-up. On that next turn run `python -B tuner.py show` again. Require the original session UUID and the requested pair in before.
-
-For dispatched workers, the coordinator uses the dispatch ID from worker-start, not the session UUID. Replace DISPATCH and COORDINATOR with the dispatch ID and coordinator handle (including its prefix). To apply a saved change immediately while the worker is busy, first ensure its work can safely stop. Only the coordinator sends the following interrupt. It ends the running turn when supported.
+Saved options do not prove execution. After each change end the turn. On the next turn run `.\tuner.ps1 show`. Require the original session UUID and requested pair in before. Coordinator replies to a waiting worker using its question ID. To apply a saved change immediately on a busy worker only when safe to interrupt, use send instead. Replace COORDINATOR with the coordinator handle including its prefix.
 
 ```powershell
-orca orchestration send --from COORDINATOR --to dispatch:DISPATCH --interrupt --subject 'Resume' --body 'Continue the same task. Verify your session and saved options now.'
-```
-
-A stop request is not proof of resumption. If queued, let the turn finish and wait for delivery. For an idle worker reply to its question or send normal input. Once the next turn starts, the coordinator runs this check and reports the result to the worker.
-
-```powershell
+orca orchestration reply --from COORDINATOR --id MESSAGE --body 'Resume and verify session and settings.'
+orca orchestration send --from COORDINATOR --to dispatch:DISPATCH --interrupt --subject 'Resume' --body 'Continue the same task. Verify session and settings.'
 orca orchestration worker-show --dispatch DISPATCH --json
 ```
 
-Require `result.settings.runtime.source` equal to `admitted` and runtime.model and runtime.effort equal to the target. Configured launch values can stay unchanged. Match the worker's next-turn UUID too. If missing, stale, mismatched or outside a dispatch without admission evidence, report only what was verified. Never infer admission from show or a model's self-report.
+If queued, wait for delivery. Stop requested does not prove resumption. After the new turn starts require result.settings.runtime.source equal to admitted and runtime.model and runtime.effort equal to target. Configured launch values can stay unchanged. Match the next-turn UUID too. Without admission evidence report saved values only.
 
-## Stop on failure
+## Errors
 
-Exit 0 means success. Exit 2 means syntax error. Check --help and fix arguments. Exit 1 means stop. After any possible write, inspect with show only if authorized. Never retry a permission refusal or replay a failed write blindly.
+Stop on any nonzero exit or PowerShell exception. Inspect show after possible partial writes only if authorized. Never replay a failed write blindly. Never retry a permission refusal.
 
-| Error | Meaning and action |
+| Message | Meaning and action |
 | --- | --- |
-| local chat required / badly formed hexadecimal UUID string | Wrong context or missing session identity. Return to an authorized local structured chat. |
-| local pipe required / StopIteration | No valid local named pipe. Check the running Orca host. Never redirect transport. |
-| set needs model or effort | Supply at least one selection to set and none to show. |
-| unsupported selection | Pair absent. Refresh show and choose compatible values. |
-| session mismatch | Wrong history session or invalid fence. Stop and verify session identity. |
-| short write / invalid reply / reply mismatch | Incomplete send, closed or oversized response (about 16 MiB limit), or wrong request ID. Inspect saved state before deciding what remains. Pipe I/O has no timeout. |
-| refused / server code | Orca rejected a request. Stop and report the code. |
-| readback differs | Saved pair differs. Compare after and fresh show with the original pair. Report partial writes. |
-| PermissionError / FileNotFoundError / other OSError | Access denied, missing metadata or transport failure. Check host availability and permissions without changing them. |
-| KeyError / JSONDecodeError / TypeError / AttributeError / other exception | Missing environment or reply fields, malformed data or incompatible runtime. Report the error and Orca version. Stop until compatibility is verified. |
+| checksum mismatch / unexpected archive | Wrong digest or file list. Discard download and verify source. |
+| destination exists | Choose an unused install path. No overwrite. |
+| local chat required / local pipe required | Missing or unsupported context or transport. Return to the local structured chat. |
+| invalid arguments / set needs model or effort / binding error | Check help and switch placement. |
+| unsupported selection / cannot restore null effort | Refresh show. Use a supported reversible pair. |
+| not your active local worker | Ownership, active state or local scope unproven. Stop. |
+| request refused / Orca refused plus code | Host refused message or RPC. Report refusal. |
+| session mismatch / reply mismatch | Wrong history session, invalid fence or wrong response ID. Stop and verify identity. |
+| invalid reply / TimeoutException / IOException | Missing fields, closed pipe, reply over 16 MiB or transport error. Check host. Connect timeout 10 seconds. Reads can block. |
+| readback differs / settings changed | Partial write or drift. Compare saved and original pair. Never overwrite a later choice. |
+| scratch required / invalid state | Missing chat scratch or wrong state identity. Stop tracked changes. |
+| session busy / task pending | Another operation or tracked task is open. Let it finish first. |
+| no active task | No successful tracked set or already finished. Check show and any earlier failure. |
+| notice failed | Check show. Report saved values manually if allowed. No automatic retry. |
+| Other exception type | Access, metadata, file, syntax or runtime failure. Report type and Orca version. Do not expose credentials. |
